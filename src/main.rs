@@ -50,9 +50,9 @@ async fn subscribe_pumpfun_creates() {
         .ok();
 
     let endpoint = env::var("GRPC_ENDPOINT").unwrap_or("https://grpc-ams.solami.fast".to_string());
-    let token = env::var("GRPC_X_TOKEN").expect("GRPC_X_TOKEN env var is required");
+    let token = env::var("GRPC_X_TOKEN").ok();
 
-    info!(%endpoint, "connecting to geyser backend");
+    info!(%endpoint, has_token = token.is_some(), "connecting to geyser backend");
 
     let mut builder =
         GeyserGrpcClient::build_from_shared(endpoint.clone()).expect("invalid endpoint");
@@ -64,14 +64,17 @@ async fn subscribe_pumpfun_creates() {
     }
 
     let mut client = builder
-        .x_token(Some(token))
+        .x_token(token)
         .expect("x_token failed")
         .connect_timeout(std::time::Duration::from_secs(10))
         .connect()
         .await
         .expect("failed to connect to geyser");
 
-    info!(program = PUMPFUN_PROGRAM_ID, "connected, subscribing to pump.fun transactions + block meta");
+    info!(
+        program = PUMPFUN_PROGRAM_ID,
+        "connected, subscribing to pump.fun transactions + block meta"
+    );
 
     let mut transactions = HashMap::new();
     transactions.insert(
@@ -196,7 +199,10 @@ fn flush_stale_pending(pending: &mut HashMap<u64, Vec<CreateEvent>>, latest_slot
     for slot in stale_slots {
         if let Some(evs) = pending.remove(&slot) {
             for ev in evs {
-                warn!(slot = ev.slot, "block_time never arrived; emitting without timestamp");
+                warn!(
+                    slot = ev.slot,
+                    "block_time never arrived; emitting without timestamp"
+                );
                 emit(&ev, None);
             }
         }
